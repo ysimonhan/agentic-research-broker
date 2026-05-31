@@ -1,0 +1,6 @@
+{
+  "name": "broker-health",
+  "description": "Repository has a documented broker health endpoint.",
+  "expected": "README mentions GET /health and broker status checks."
+}
+

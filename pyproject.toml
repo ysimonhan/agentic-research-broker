@@ -1,0 +1,50 @@
+[project]
+name = "deep-research-broker"
+version = "0.1.0"
+description = "Async broker for long-running AI research workflows"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "aiosqlite>=0.21.0",
+  "fastapi>=0.115.0",
+  "fpdf2>=2.8.0",
+  "httpx>=0.28.1",
+  "markdown>=3.6",
+  "pydantic-settings>=2.4.0",
+  "python-docx>=1.2.0",
+  "uvicorn[standard]>=0.34.0",
+]
+
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0",
+  "ruff>=0.6.0",
+]
+
+[tool.ruff]
+line-length = 100
+exclude = [
+  ".uv-cache",
+  ".venv",
+  "__pycache__",
+  "*.egg-info",
+]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.repo_harness]
+level = "core"
+smoke_dir = "evals/smoke"
+fixture_dir = "tests/fixtures"
+generated_dir = "docs/generated"
+
