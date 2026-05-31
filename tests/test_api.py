@@ -10,7 +10,7 @@ def test_health_returns_ok(tmp_path, monkeypatch) -> None:
         response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "worker": "disabled_missing_provider_key"}
 
 
 def test_research_endpoint_requires_bearer_token(tmp_path, monkeypatch) -> None:
