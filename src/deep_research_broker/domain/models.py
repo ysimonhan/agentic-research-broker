@@ -40,4 +40,3 @@ class ProbeResult:
 
     result: ResearchResult
     markdown_preview: str
-

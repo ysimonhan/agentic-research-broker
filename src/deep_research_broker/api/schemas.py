@@ -37,4 +37,3 @@ class JobResponse(BaseModel):
     max_steps: int | None = None
     error: str | None = None
     result: dict[str, Any] | None = None
-

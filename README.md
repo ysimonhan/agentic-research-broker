@@ -70,6 +70,29 @@ Protected endpoints require:
 Authorization: Bearer <BROKER_API_KEY>
 ```
 
+## Repository Shape
+
+```text
+src/deep_research_broker/
+  api/       FastAPI schemas and route handlers
+  domain/    normalized research and job models
+  services/  provider adapter, worker, reports, Langdock rendering
+  storage/   SQLite job repository
+
+tests/       focused tests for API, normalization, worker, reports, and integrations
+docs/        architecture, privacy, and quality notes
+evals/       smoke scenarios for the repo harness
+```
+
+## Deployment
+
+The repo includes Railway-ready deployment files:
+
+- [Dockerfile](Dockerfile)
+- [railway.toml](railway.toml)
+
+Set `BROKER_API_KEY`, `PERPLEXITY_API_KEY`, and `DATA_DIR` in Railway. For a real deployment, mount durable storage and point `DATA_DIR` at that volume.
+
 ## Privacy And Safety
 
 - Public examples must use synthetic or generic prompts.

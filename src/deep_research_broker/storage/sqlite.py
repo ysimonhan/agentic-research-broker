@@ -135,4 +135,3 @@ def _row_to_job(row: aiosqlite.Row) -> ResearchJob:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
-

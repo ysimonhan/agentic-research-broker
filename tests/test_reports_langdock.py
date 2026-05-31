@@ -34,8 +34,10 @@ def test_langdock_bundle_renderer_writes_expected_files(tmp_path) -> None:
     assert "start_research_action.js" in names
     assert "get_result_action.js" in names
     assert "start-research-config.json" in names
-    assert (tmp_path / "start_research_action.js").read_text(encoding="utf-8").count(
-        "https://example.test"
+    assert (
+        (tmp_path / "start_research_action.js")
+        .read_text(encoding="utf-8")
+        .count("https://example.test")
     )
 
 

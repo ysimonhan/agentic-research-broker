@@ -41,8 +41,7 @@ def main() -> int:
         if not file_path.is_file() or ".git" in file_path.parts:
             continue
         if any(
-            part in {".git", ".venv", ".uv-cache", "__pycache__"}
-            or part.endswith(".egg-info")
+            part in {".git", ".venv", ".uv-cache", "__pycache__"} or part.endswith(".egg-info")
             for part in file_path.parts
         ):
             continue

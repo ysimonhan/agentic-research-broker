@@ -40,4 +40,3 @@ async def run_worker_loop(
     while True:
         await run_pending_once(store, provider)
         await asyncio.sleep(poll_interval_seconds)
-

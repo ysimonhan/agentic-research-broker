@@ -97,4 +97,3 @@ def build_agent_payload(
     if max_steps is not None:
         payload["max_steps"] = max_steps
     return payload
-

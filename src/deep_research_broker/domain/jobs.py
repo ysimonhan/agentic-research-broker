@@ -36,4 +36,3 @@ class ResearchJob:
 def utc_now_iso() -> str:
     """Return a timezone-aware UTC timestamp."""
     return datetime.now(UTC).isoformat()
-

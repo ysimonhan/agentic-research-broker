@@ -148,4 +148,3 @@ Configure the Langdock integration with API key authentication. The API key must
 
 def _bake_url(template: str, broker_url: str) -> str:
     return template.replace("BROKER_URL_VALUE", broker_url.rstrip("/"))
-

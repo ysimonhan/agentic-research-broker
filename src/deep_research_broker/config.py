@@ -23,4 +23,3 @@ class Settings(BaseSettings):
     def database_path(self) -> Path:
         """Return the SQLite database path for broker job state."""
         return self.data_dir / "jobs.db"
-

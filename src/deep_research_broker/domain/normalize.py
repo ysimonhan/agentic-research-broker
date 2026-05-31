@@ -141,7 +141,9 @@ def normalize_response(response: dict[str, Any], *, prompt: str, preset: str) ->
     """Normalize a raw provider response into the broker's domain model."""
     response_body = _extract_response_body(response)
     output = response_body.get("output") or []
-    output_text = str(response_body.get("output_text") or "").strip() or _collect_output_text(output)
+    output_text = str(response_body.get("output_text") or "").strip() or _collect_output_text(
+        output
+    )
     final_answer = _collect_final_answer(response_body, output_text)
     return ResearchResult(
         preset=preset,
@@ -175,4 +177,3 @@ def build_markdown_preview(result: ResearchResult) -> str:
         lines.extend(["", "## Research Trace", ""])
         lines.extend(f"- {entry}" for entry in result.reasoning_trace[:10])
     return "\n".join(lines).strip() + "\n"
-
