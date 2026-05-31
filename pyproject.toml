@@ -38,7 +38,7 @@ exclude = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-q"
+addopts = "-q --basetemp=.pytest-tmp"
 pythonpath = ["src"]
 testpaths = ["tests"]
 
@@ -47,4 +47,3 @@ level = "core"
 smoke_dir = "evals/smoke"
 fixture_dir = "tests/fixtures"
 generated_dir = "docs/generated"
-
