@@ -50,6 +50,14 @@ uv run python scripts/check_repo.py
 uv run python scripts/run_harness.py
 ```
 
+## CLI
+
+Render a Langdock action bundle for a deployed broker:
+
+```powershell
+uv run python main.py render-langdock --broker-url "https://your-broker.up.railway.app"
+```
+
 ## API
 
 - `GET /health`
@@ -76,4 +84,3 @@ Authorization: Bearer <BROKER_API_KEY>
 - The default worker is intentionally simple and single-process.
 - Provider API behavior should be regression-tested when upstream schemas change.
 - The public repo excludes internal prompts, generated outputs, and organization-specific action bundles.
-
