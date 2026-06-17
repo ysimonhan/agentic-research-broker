@@ -9,7 +9,7 @@ from typing import Any
 
 import aiosqlite
 
-from deep_research_broker.domain.jobs import JobStatus, ResearchJob, utc_now_iso
+from r_broker.domain.jobs import JobStatus, ResearchJob, utc_now_iso
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (

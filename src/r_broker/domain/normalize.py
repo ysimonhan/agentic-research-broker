@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from deep_research_broker.domain.models import Citation, ResearchResult
+from r_broker.domain.models import Citation, ResearchResult
 
 
 def _extract_response_body(response: dict[str, Any]) -> dict[str, Any]:

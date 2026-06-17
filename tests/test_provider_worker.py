@@ -2,9 +2,9 @@ from typing import Any
 
 import pytest
 
-from deep_research_broker.services.provider import build_agent_payload
-from deep_research_broker.services.worker import run_pending_once
-from deep_research_broker.storage.sqlite import JobStore
+from r_broker.services.provider import build_agent_payload
+from r_broker.services.worker import run_pending_once
+from r_broker.storage.sqlite import JobStore
 
 
 class FakeProvider:

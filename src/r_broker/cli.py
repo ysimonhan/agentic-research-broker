@@ -6,12 +6,12 @@ import argparse
 import json
 from pathlib import Path
 
-from deep_research_broker.services.langdock import write_langdock_bundle
+from r_integrations.langdock.bundle import write_langdock_bundle
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
-    parser = argparse.ArgumentParser(description="Deep research broker utilities")
+    parser = argparse.ArgumentParser(description="Agentic research broker utilities")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     langdock_parser = subparsers.add_parser("render-langdock", help="Write Langdock action files")

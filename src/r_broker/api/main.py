@@ -9,12 +9,12 @@ import logging
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 
-from deep_research_broker.api.schemas import JobCreated, JobResponse, ResearchRequest
-from deep_research_broker.config import Settings
-from deep_research_broker.domain.jobs import ResearchJob
-from deep_research_broker.services.provider import PerplexityResearchProvider
-from deep_research_broker.services.worker import run_worker_loop
-from deep_research_broker.storage.sqlite import JobStore
+from r_broker.api.schemas import JobCreated, JobResponse, ResearchRequest
+from r_broker.config import Settings
+from r_broker.domain.jobs import ResearchJob
+from r_broker.services.provider import PerplexityResearchProvider
+from r_broker.services.worker import run_worker_loop
+from r_broker.storage.sqlite import JobStore
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await store.close()
 
 
-app = FastAPI(title="deep-research-broker", lifespan=lifespan)
+app = FastAPI(title="agentic-research-broker", lifespan=lifespan)
 
 
 def _store(request: Request) -> JobStore:

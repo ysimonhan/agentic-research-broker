@@ -60,7 +60,7 @@ def summarize_report(path: Path, score_name: str | None) -> dict[str, Any]:
 def build_arg_parser() -> argparse.ArgumentParser:
     """Build the report CLI parser."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reports-dir", type=Path, default=Path("evals/reports"))
+    parser.add_argument("--reports-dir", type=Path, default=Path("evals/perplexity/reports"))
     parser.add_argument("--score", default=None)
     return parser
 

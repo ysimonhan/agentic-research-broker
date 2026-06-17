@@ -23,8 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from plex_integration.evals.profiles import EVAL_PROFILES, EvalProfile, resolve_profile
-from plex_integration.evals.scorers import get_item_evaluators, get_run_evaluators
+from r_evals.perplexity.profiles import EVAL_PROFILES, EvalProfile, resolve_profile
+from r_evals.perplexity.scorers import get_item_evaluators, get_run_evaluators
 
 
 LOGGER = logging.getLogger(__name__)

@@ -28,9 +28,9 @@ EVAL_PROFILES: dict[str, EvalProfile] = {
     "people-search": EvalProfile(
         key="people-search",
         dataset_name="plex-people-search-v1",
-        cases_path=Path("evals/datasets/people_search_seed.jsonl"),
-        models_path=Path("evals/configs/people_search_models.json"),
-        reports_dir=Path("evals/reports/people-search"),
+        cases_path=Path("evals/perplexity/datasets/people_search_seed.jsonl"),
+        models_path=Path("evals/perplexity/configs/people_search_models.json"),
+        reports_dir=Path("evals/perplexity/reports/people-search"),
         tools=[
             {"type": "fetch_url"},
             {
@@ -53,9 +53,9 @@ EVAL_PROFILES: dict[str, EvalProfile] = {
     "finance-search": EvalProfile(
         key="finance-search",
         dataset_name="plex-finance-search-v1",
-        cases_path=Path("evals/datasets/finance_search_seed.jsonl"),
-        models_path=Path("evals/configs/finance_search_models.json"),
-        reports_dir=Path("evals/reports/finance-search"),
+        cases_path=Path("evals/perplexity/datasets/finance_search_seed.jsonl"),
+        models_path=Path("evals/perplexity/configs/finance_search_models.json"),
+        reports_dir=Path("evals/perplexity/reports/finance-search"),
         tools=[
             {"type": "web_search"},
             {"type": "finance_search"},

@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from deep_research_broker.services.provider import ResearchProvider
-from deep_research_broker.storage.sqlite import JobStore
+from r_broker.services.provider import ResearchProvider
+from r_broker.storage.sqlite import JobStore
 
 log = logging.getLogger(__name__)
 

@@ -6,8 +6,8 @@ from typing import Any, Protocol
 
 import httpx
 
-from deep_research_broker.config import Settings
-from deep_research_broker.domain.normalize import normalize_response
+from r_broker.config import Settings
+from r_broker.domain.normalize import normalize_response
 
 
 class ResearchProvider(Protocol):

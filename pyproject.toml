@@ -1,7 +1,7 @@
 [project]
-name = "deep-research-broker"
+name = "agentic-research-broker"
 version = "0.1.0"
-description = "Async broker for long-running AI research workflows"
+description = "Agentic research broker with Langdock integrations and Perplexity evals"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,8 +16,8 @@ dependencies = [
 ]
 
 [project.scripts]
-plex-eval = "plex_integration.evals.runner:main"
-plex-eval-report = "plex_integration.evals.report:main"
+plex-eval = "r_evals.perplexity.runner:main"
+plex-eval-report = "r_evals.perplexity.report:main"
 
 [build-system]
 requires = ["setuptools>=69.0"]

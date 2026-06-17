@@ -1,4 +1,4 @@
-from deep_research_broker.domain.normalize import build_markdown_preview, normalize_response
+from r_broker.domain.normalize import build_markdown_preview, normalize_response
 
 
 def test_normalize_response_extracts_text_citations_and_trace() -> None:

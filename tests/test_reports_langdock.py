@@ -1,6 +1,6 @@
-from deep_research_broker.cli import main
-from deep_research_broker.services.langdock import write_langdock_bundle
-from deep_research_broker.services.reports import write_docx_report, write_pdf_report
+from r_broker.cli import main
+from r_broker.services.reports import write_docx_report, write_pdf_report
+from r_integrations.langdock.bundle import write_langdock_bundle
 
 
 def test_report_writers_create_files(tmp_path) -> None:

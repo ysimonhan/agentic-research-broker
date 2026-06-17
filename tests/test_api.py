@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from deep_research_broker.api.main import app
+from r_broker.api.main import app
 
 
 def test_health_returns_ok(tmp_path, monkeypatch) -> None:

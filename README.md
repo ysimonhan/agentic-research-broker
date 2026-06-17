@@ -1,6 +1,6 @@
-# Deep Research Broker
+# Agentic Research Broker
 
-`deep-research-broker` is a sanitized portfolio case study for long-running AI research workflows. It exposes a small FastAPI broker that accepts a research request, starts an async provider job, stores state, and lets a caller poll for completion instead of holding one long request open.
+`agentic-research-broker` is a sanitized portfolio case study for enterprise AI research workflows. It combines a Railway-deployable async broker, Langdock custom-action integrations, and a Perplexity eval pipeline for testing new provider capabilities before they become user-facing workflows.
 
 This is the clean public edition of a deeper research workflow prototype. It does not preserve fork history, generated artifacts, client prompts, or internal deployment state.
 
@@ -8,27 +8,24 @@ This is the clean public edition of a deeper research workflow prototype. It doe
 
 Forward deployed AI work often fails at the workflow boundary: a model call takes longer than a chat action, browser request, or business user can reasonably wait. The engineering problem is not just calling a provider. It is making the workflow observable, retryable, authenticated, and easy to integrate into tools such as Langdock or custom internal assistants.
 
-This project demonstrates:
+This project demonstrates three FDE-relevant systems working together:
 
-- async job orchestration for long-running AI tasks
-- bearer-token protected FastAPI endpoints
-- SQLite-backed job state for a small deployed prototype
-- provider response normalization
-- report generation for completed research
-- Langdock custom-action rendering for start and polling flows
-- Railway-ready deployment files
-- tests and repo checks around the core workflow
+- `r_broker`: async job orchestration for long-running research requests
+- `r_integrations`: Langdock custom-action rendering and future action adapters
+- `r_evals`: Perplexity Agent API evals for people-search and finance-search experiments
 
 ## Architecture
 
 ```text
 API client or Langdock action
-  -> FastAPI broker
+  -> FastAPI broker (`r_broker`)
   -> SQLite job store
   -> background worker
   -> research provider client
   -> normalized result
   -> DOCX/PDF report artifact
+
+Perplexity evals sit beside that runtime flow. They use `PLEX_SANDBOX`, synthetic datasets, and deterministic scorers so provider experiments remain separate from the deployed broker's `PERPLEXITY_API_KEY`.
 ```
 
 The broker returns a `job_id` immediately. Callers poll for status and retrieve the normalized answer, citations, usage metadata, and optional generated report files when complete.
@@ -37,7 +34,7 @@ The broker returns a `job_id` immediately. Callers poll for status and retrieve 
 
 ```powershell
 uv sync
-uv run uvicorn deep_research_broker.api.main:app --reload --port 8000
+uv run uvicorn r_broker.api.main:app --reload --port 8000
 ```
 
 Run tests and checks:
@@ -73,18 +70,25 @@ Authorization: Bearer <BROKER_API_KEY>
 ## Repository Shape
 
 ```text
-src/deep_research_broker/
+src/r_broker/
   api/       FastAPI schemas and route handlers
   domain/    normalized research and job models
-  services/  provider adapter, worker, reports, Langdock rendering
+  services/  provider adapter, worker, and report generation
   storage/   SQLite job repository
+
+src/r_integrations/
+  langdock/  custom-action bundle rendering and future action adapters
+
+src/r_evals/
+  perplexity/ Perplexity Agent API eval runner, profiles, scorers, and report CLI
+
+evals/perplexity/
+  datasets/  synthetic JSONL eval cases
+  configs/   model comparison configs
 
 tests/       focused tests for API, normalization, worker, reports, and integrations
 docs/        architecture, privacy, and quality notes
-evals/       smoke scenarios for the repo harness
-src/plex_integration/
-  evals/     Perplexity Agent API eval runner, profiles, scorers, and report summary CLI
-  langdock/  placeholders for future package-backed Langdock custom actions
+evals/smoke/ smoke scenarios for the repo harness
 ```
 
 ## Deployment

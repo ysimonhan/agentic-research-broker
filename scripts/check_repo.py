@@ -13,7 +13,7 @@ REQUIRED_PATHS = [
     "docs/index.md",
     "docs/privacy.md",
     "evals/smoke",
-    "src/deep_research_broker",
+    "src/r_broker",
     "tests",
 ]
 FORBIDDEN_PATHS = [

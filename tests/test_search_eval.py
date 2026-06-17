@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from plex_integration.evals.profiles import EVAL_PROFILES, resolve_profile
-from plex_integration.evals.report import default_score_name
-from plex_integration.evals.runner import build_arg_parser, collect_response_text, load_jsonl_cases
-from plex_integration.evals.scorers import (
+from r_evals.perplexity.profiles import EVAL_PROFILES, resolve_profile
+from r_evals.perplexity.report import default_score_name
+from r_evals.perplexity.runner import build_arg_parser, collect_response_text, load_jsonl_cases
+from r_evals.perplexity.scorers import (
     finance_quality,
     get_item_evaluators,
     required_ticker_coverage,
@@ -30,7 +30,7 @@ class SearchEvalRunnerTest(unittest.TestCase):
 
     def test_load_finance_seed_cases(self) -> None:
         """Finance seed cases should match the shared dataset schema."""
-        cases = load_jsonl_cases(ROOT / "evals/datasets/finance_search_seed.jsonl")
+        cases = load_jsonl_cases(ROOT / "evals/perplexity/datasets/finance_search_seed.jsonl")
 
         self.assertGreaterEqual(len(cases), 3)
         self.assertEqual(cases[0].language_preference, "en")
