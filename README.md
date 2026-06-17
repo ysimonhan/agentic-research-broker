@@ -82,6 +82,9 @@ src/deep_research_broker/
 tests/       focused tests for API, normalization, worker, reports, and integrations
 docs/        architecture, privacy, and quality notes
 evals/       smoke scenarios for the repo harness
+src/plex_integration/
+  evals/     Perplexity Agent API eval runner, profiles, scorers, and report summary CLI
+  langdock/  placeholders for future package-backed Langdock custom actions
 ```
 
 ## Deployment
