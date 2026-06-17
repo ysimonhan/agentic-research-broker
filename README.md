@@ -55,6 +55,9 @@ Render a Langdock action bundle for a deployed broker:
 uv run python main.py render-langdock --broker-url "https://your-broker.up.railway.app"
 ```
 
+An example standalone Langdock custom action lives at
+`src/r_integrations/langdock/custom_actions/start_research_example.js`.
+
 ## API
 
 - `GET /health`
@@ -99,6 +102,11 @@ The repo includes Railway-ready deployment files:
 - [railway.toml](railway.toml)
 
 Set `BROKER_API_KEY`, `PERPLEXITY_API_KEY`, and `DATA_DIR` in Railway. For a real deployment, mount durable storage and point `DATA_DIR` at that volume.
+
+Railway deploys only the broker process because `railway.toml` starts
+`uvicorn r_broker.api.main:app`. The `r_integrations` and `r_evals` packages are supporting
+library code; they do not run as separate Railway services unless you create separate services or
+change the start command. See [docs/railway-deployment.md](docs/railway-deployment.md).
 
 ## Privacy And Safety
 

@@ -1,1 +1,1 @@
-"""Langdock custom action adapters for future Plex integration workflows."""
+"""Langdock custom action examples and adapters for research integrations."""
