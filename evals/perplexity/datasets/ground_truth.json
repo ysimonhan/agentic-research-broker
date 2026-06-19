@@ -1,0 +1,33 @@
+{
+  "_about": "Curated ground truth for finance-search eval cases. Public-equity figures are from SEC 10-K filings; refetch with _fetch_ground_truth.py against data.sec.gov when network egress allows (authoritative + provenance). Values below were sourced via the stockanalysis.com 10-K mirror on 2026-06-19 because direct EDGAR egress was blocked.",
+  "_generated": "2026-06-19",
+  "_units": "revenue and net_income in USD billions unless noted",
+  "companies": {
+    "MSFT": {
+      "asset_class": "public",
+      "fiscal_year_end": "Jun-30",
+      "revenue": {"2022": 198.270, "2023": 211.915, "2024": 245.122, "2025": 281.724},
+      "net_income": {"2022": 72.738, "2023": 72.361, "2024": 88.136, "2025": 101.832}
+    },
+    "AAPL": {
+      "asset_class": "public",
+      "fiscal_year_end": "late-Sep",
+      "revenue": {"2022": 394.328, "2023": 383.285, "2024": 391.035, "2025": 416.161},
+      "net_income": {"2022": 99.803, "2023": 96.995, "2024": 93.736, "2025": 112.010},
+      "largest_segment": "iPhone"
+    },
+    "NVDA": {
+      "asset_class": "public",
+      "fiscal_year_end": "late-Jan",
+      "revenue": {"2022": 26.914, "2023": 26.974, "2024": 60.922, "2025": 130.497, "2026": 215.938},
+      "net_income": {"2022": 9.752, "2023": 4.368, "2024": 29.760, "2025": 72.880, "2026": 120.067}
+    },
+    "Prinzhorn Group": {
+      "asset_class": "private",
+      "source": "prinzhorngroup.com",
+      "annual_turnover_eur_b": 2.4,
+      "turnover_note": "undated on site; confirm reporting year before scoring",
+      "divisions": ["Dunapack Packaging", "Hamburger Containerboard", "Hamburger Recycling"]
+    }
+  }
+}
