@@ -1,18 +1,16 @@
 # Agentic Research Broker
 
-`agentic-research-broker` is a sanitized portfolio case study for enterprise AI research workflows. It combines a Railway-deployable async broker, Langdock custom-action integrations, and a Perplexity eval pipeline for testing new provider capabilities before they become user-facing workflows.
+`agentic-research-broker` is a sanitized portfolio case study for enterprise AI research workflows. It combines a Railway-deployable async broker, Langdock custom-action integrations, and a Perplexity eval pipeline for testing provider capabilities before they become user-facing workflows.
 
-This is the clean public edition of a deeper research workflow prototype. It does not preserve fork history, generated artifacts, client prompts, or internal deployment state.
+The repo contains three cooperating parts:
+
+- `r_broker`: async job orchestration in Python for long-running research requests that exceed normal custom-action time budgets
+- `r_integrations`: Langdock custom-action code for starting broker jobs, polling results, and extending action adapters
+- `r_evals`: Perplexity Agent API evals for testing search capabilities before promoting them into broker or Langdock workflows
 
 ## Why This Exists
 
-Forward deployed AI work often fails at the workflow boundary: a model call takes longer than a chat action, browser request, or business user can reasonably wait. The engineering problem is not just calling a provider. It is making the workflow observable, retryable, authenticated, and easy to integrate into tools such as Langdock or custom internal assistants.
-
-This project demonstrates three FDE-relevant systems working together:
-
-- `r_broker`: async job orchestration for long-running research requests
-- `r_integrations`: Langdock custom-action rendering and future action adapters
-- `r_evals`: Perplexity Agent API evals for people-search and finance-search experiments
+Forward deployed AI work often fails at the workflow boundary: a model call takes longer than a chat action, browser request, or business user can reasonably wait. The engineering problem is not just calling a provider. It is making the workflow observable, retryable, authenticated, and easy to integrate into enterprise tools.
 
 ## Architecture
 
@@ -47,16 +45,13 @@ uv run python scripts/check_repo.py
 uv run python scripts/run_harness.py
 ```
 
-## CLI
+## Langdock custom actions
 
-Render a Langdock action bundle for a deployed broker:
-
-```powershell
-uv run python main.py render-langdock --broker-url "https://your-broker.up.railway.app"
-```
-
-An example standalone Langdock custom action lives at
-`src/r_integrations/langdock/custom_actions/start_research_example.js`.
+Ready-to-paste Langdock custom actions live in
+`src/r_integrations/langdock/custom_actions/broker_actions/`. Each action ships as a
+`*_action.js` file plus a matching `*-config.json`. Replace the `BROKER_URL_VALUE`
+placeholder in the `.js` files with your deployed broker URL before pasting them into
+Langdock. See that folder's `README.md` for setup steps.
 
 ## API
 
