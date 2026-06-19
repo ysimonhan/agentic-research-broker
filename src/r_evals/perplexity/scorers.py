@@ -345,8 +345,18 @@ def average_named_score(*, item_results: list[Any], score_name: str) -> dict[str
     values: list[float] = []
     for result in item_results:
         for evaluation in getattr(result, "evaluations", []):
-            if getattr(evaluation, "name", None) == score_name:
-                values.append(float(getattr(evaluation, "value", 0.0)))
+            name = (
+                evaluation.get("name")
+                if isinstance(evaluation, dict)
+                else getattr(evaluation, "name", None)
+            )
+            if name == score_name:
+                value = (
+                    evaluation.get("value", 0.0)
+                    if isinstance(evaluation, dict)
+                    else getattr(evaluation, "value", 0.0)
+                )
+                values.append(float(value))
 
     average = sum(values) / len(values) if values else 0.0
     return {

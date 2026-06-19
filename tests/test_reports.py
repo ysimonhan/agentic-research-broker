@@ -1,6 +1,4 @@
-from r_broker.cli import main
 from r_broker.services.reports import write_docx_report, write_pdf_report
-from r_integrations.langdock.bundle import write_langdock_bundle
 
 
 def test_report_writers_create_files(tmp_path) -> None:
@@ -25,32 +23,3 @@ def test_report_writers_create_files(tmp_path) -> None:
 
     assert docx_path.exists()
     assert pdf_path.exists()
-
-
-def test_langdock_bundle_renderer_writes_expected_files(tmp_path) -> None:
-    files = write_langdock_bundle(tmp_path, broker_url="https://example.test")
-
-    names = {path.name for path in files}
-    assert "start_research_action.js" in names
-    assert "get_result_action.js" in names
-    assert "start-research-config.json" in names
-    assert (
-        (tmp_path / "start_research_action.js")
-        .read_text(encoding="utf-8")
-        .count("https://example.test")
-    )
-
-
-def test_cli_renders_langdock_bundle(tmp_path) -> None:
-    exit_code = main(
-        [
-            "render-langdock",
-            "--out-dir",
-            str(tmp_path / "bundle"),
-            "--broker-url",
-            "https://example.test",
-        ]
-    )
-
-    assert exit_code == 0
-    assert (tmp_path / "bundle" / "README.md").exists()

@@ -18,8 +18,9 @@ import os
 import time
 import uuid
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -82,6 +83,105 @@ class AgentResult:
     response_id: str | None
     case_id: str
     eval_name: str
+    error: str | None = None
+    error_type: str | None = None
+    tools_used: list[str] = field(default_factory=list)
+    tool_output_items: list[dict[str, Any]] = field(default_factory=list)
+
+
+TOOL_OUTPUT_TYPES: dict[str, str] = {
+    "fetch_url_result": "fetch_url",
+    "fetch_url_results": "fetch_url",
+    "finance_results": "finance_search",
+    "people_search_results": "people_search",
+    "search_results": "web_search",
+    "web_search_results": "web_search",
+}
+
+
+@dataclass(frozen=True)
+class LocalExperimentItemResult:
+    """Local item result compatible with Langfuse experiment result reports."""
+
+    item: Any
+    output: Any
+    evaluations: list[Any]
+    trace_id: str | None
+    dataset_run_id: str | None
+
+
+@dataclass(frozen=True)
+class LocalExperimentResult:
+    """Local experiment result used when Langfuse tracing is unavailable."""
+
+    name: str
+    run_name: str
+    description: str | None
+    item_results: list[LocalExperimentItemResult]
+    run_evaluations: list[Any]
+    experiment_id: str
+    dataset_run_id: str | None = None
+    dataset_run_url: str | None = None
+
+
+class LocalExperimentRunner:
+    """Minimal Langfuse-compatible runner for local JSON report generation."""
+
+    def create_dataset(self, **_: Any) -> None:
+        """Ignore dataset creation in local-only mode."""
+
+    def create_dataset_item(self, **_: Any) -> None:
+        """Ignore dataset item creation in local-only mode."""
+
+    def get_dataset(self, name: str) -> Any:
+        """Fail clearly because local-only mode cannot read remote datasets."""
+        raise RuntimeError(f"Langfuse dataset {name!r} is unavailable in local-only mode.")
+
+    def flush(self) -> None:
+        """No-op flush for local-only mode."""
+
+    def run_experiment(
+        self,
+        *,
+        name: str,
+        description: str | None = None,
+        data: list[Any],
+        task: Any,
+        evaluators: list[Any],
+        run_evaluators: list[Any],
+        **_: Any,
+    ) -> LocalExperimentResult:
+        """Run a local experiment without exporting traces or scores."""
+        item_results: list[LocalExperimentItemResult] = []
+        for index, item in enumerate(data):
+            try:
+                output = task(item=item)
+                evaluations = run_item_evaluators(evaluators=evaluators, item=item, output=output)
+                item_results.append(
+                    LocalExperimentItemResult(
+                        item=item,
+                        output=output,
+                        evaluations=evaluations,
+                        trace_id=f"local-{index}",
+                        dataset_run_id=None,
+                    )
+                )
+            except Exception as exc:
+                LOGGER.error("Local experiment item %s failed: %s", index, exc)
+
+        run_evaluations = []
+        for evaluator in run_evaluators:
+            result = evaluator(item_results=item_results)
+            run_evaluations.extend(result if isinstance(result, list) else [result])
+
+        return LocalExperimentResult(
+            name=name,
+            run_name=f"{name} - {datetime.now(UTC).isoformat()}",
+            description=description,
+            item_results=item_results,
+            run_evaluations=run_evaluations,
+            experiment_id=f"local-{uuid.uuid4().hex[:16]}",
+        )
 
 
 def configure_logging(verbose: bool) -> None:
@@ -106,6 +206,89 @@ def require_env(name: str) -> str:
     if not value:
         raise RuntimeError(f"Missing required environment variable: {name}")
     return value
+
+
+def summarize_exception(exc: Exception) -> str:
+    """Return a concise, log-safe exception summary."""
+    message = str(exc)
+    if "Invalid credentials. Confirm that you've configured the correct host." in message:
+        return "Invalid credentials. Confirm that LANGFUSE_BASE_URL matches the key pair."
+    if len(message) > 300:
+        message = f"{message[:297]}..."
+    return f"{type(exc).__name__}: {message}"
+
+
+def read_field(value: Any, name: str, default: Any = None) -> Any:
+    """Read a field from either a dict-like or attribute-style object."""
+    if isinstance(value, dict):
+        return value.get(name, default)
+    try:
+        return getattr(value, name, default)
+    except (AttributeError, TypeError):
+        return default
+
+
+def coerce_langfuse_evaluation(value: Any) -> Any:
+    """Convert local dict score payloads into Langfuse Evaluation objects."""
+    if not isinstance(value, dict):
+        return value
+
+    from langfuse import Evaluation
+
+    return Evaluation(
+        name=str(value["name"]),
+        value=value["value"],
+        comment=value.get("comment"),
+        metadata=value.get("metadata"),
+        data_type=value.get("data_type"),
+        config_id=value.get("config_id"),
+    )
+
+
+def wrap_langfuse_evaluator(evaluator: Any) -> Any:
+    """Wrap a local evaluator so Langfuse receives object-style Evaluation results."""
+
+    @wraps(evaluator)
+    def wrapped_evaluator(**kwargs: Any) -> Any:
+        result = evaluator(**kwargs)
+        if isinstance(result, list):
+            return [coerce_langfuse_evaluation(item) for item in result]
+        return coerce_langfuse_evaluation(result)
+
+    return wrapped_evaluator
+
+
+def experiment_item_input(item: Any) -> Any:
+    """Return the input payload from a local or Langfuse experiment item."""
+    return item.get("input") if isinstance(item, dict) else getattr(item, "input", None)
+
+
+def experiment_item_expected_output(item: Any) -> Any:
+    """Return expected output from a local or Langfuse experiment item."""
+    return (
+        item.get("expected_output")
+        if isinstance(item, dict)
+        else getattr(item, "expected_output", None)
+    )
+
+
+def experiment_item_metadata(item: Any) -> Any:
+    """Return metadata from a local or Langfuse experiment item."""
+    return item.get("metadata") if isinstance(item, dict) else getattr(item, "metadata", None)
+
+
+def run_item_evaluators(*, evaluators: list[Any], item: Any, output: Any) -> list[Any]:
+    """Run item evaluators using the same fields Langfuse passes to them."""
+    evaluations: list[Any] = []
+    for evaluator in evaluators:
+        result = evaluator(
+            input=experiment_item_input(item),
+            output=output,
+            expected_output=experiment_item_expected_output(item),
+            metadata=experiment_item_metadata(item),
+        )
+        evaluations.extend(result if isinstance(result, list) else [result])
+    return evaluations
 
 
 def load_jsonl_cases(path: Path, limit: int | None = None) -> list[EvalCase]:
@@ -240,35 +423,76 @@ def extract_item_payload(item: Any) -> tuple[str, str, str, str, dict[str, Any],
 
 def extract_message_text(response: Any) -> str:
     """Extract assistant message text from a non-streaming Agent API response."""
-    output_text = getattr(response, "output_text", None)
+    output_text = read_field(response, "output_text")
     if output_text:
         return str(output_text)
 
     chunks: list[str] = []
-    for item in getattr(response, "output", []) or []:
-        if getattr(item, "type", None) != "message":
+    for item in read_field(response, "output", []) or []:
+        if read_field(item, "type") != "message":
             continue
-        for content in getattr(item, "content", []) or []:
-            text = getattr(content, "text", None)
+        for content in read_field(item, "content", []) or []:
+            text = read_field(content, "text")
             if text:
                 chunks.append(str(text))
-    return "\n".join(chunks) if chunks else str(response)
+    return "\n".join(chunks) if chunks else ""
 
 
 def collect_response_text(response: Any, stream: bool) -> tuple[str, str | None]:
     """Extract output text and response id from a Perplexity Agent API response."""
     if not stream:
-        return extract_message_text(response), getattr(response, "id", None)
+        return extract_message_text(response), read_field(response, "id")
 
     chunks: list[str] = []
     response_id: str | None = None
     for event in response:
-        response_id = (
-            response_id or getattr(event, "response_id", None) or getattr(event, "id", None)
-        )
-        if getattr(event, "type", None) == "response.output_text.delta":
-            chunks.append(getattr(event, "delta", ""))
+        response_id = response_id or read_field(event, "response_id") or read_field(event, "id")
+        if read_field(event, "type") == "response.output_text.delta":
+            chunks.append(read_field(event, "delta", ""))
     return "".join(chunks), response_id
+
+
+def count_tool_results(item: Any) -> int:
+    """Return a compact result count for a Perplexity tool output item."""
+    content = read_field(item, "content")
+    if content is None:
+        content = read_field(item, "results")
+
+    if isinstance(content, list):
+        return len(content)
+    if isinstance(content, dict):
+        for key in ("results", "items", "data"):
+            nested = content.get(key)
+            if isinstance(nested, list):
+                return len(nested)
+        return 1 if content else 0
+    return 1 if content else 0
+
+
+def extract_tool_metadata(response: Any) -> dict[str, Any]:
+    """Extract compact tool usage metadata from a non-streaming Agent API response."""
+    tools_used: list[str] = []
+    tool_output_items: list[dict[str, Any]] = []
+
+    for item in read_field(response, "output", []) or []:
+        item_type = read_field(item, "type")
+        tool_name = TOOL_OUTPUT_TYPES.get(str(item_type))
+        if not tool_name:
+            continue
+
+        if tool_name not in tools_used:
+            tools_used.append(tool_name)
+        tool_output_items.append(
+            {
+                "type": item_type,
+                "result_count": count_tool_results(item),
+            }
+        )
+
+    return {
+        "tools_used": tools_used,
+        "tool_output_items": tool_output_items,
+    }
 
 
 def call_perplexity_agent(
@@ -299,17 +523,40 @@ def call_perplexity_agent(
     if preset:
         request["preset"] = preset
 
-    response = client.responses.create(**request)
-    output, response_id = collect_response_text(response, stream=stream)
     latency_seconds = round(time.perf_counter() - started_at, 3)
-    return AgentResult(
-        model=model.id,
-        output_text=output,
-        latency_seconds=latency_seconds,
-        response_id=response_id,
-        case_id=case_id,
-        eval_name=profile.key,
-    )
+    try:
+        response = client.responses.create(**request)
+        output, response_id = collect_response_text(response, stream=stream)
+        tool_metadata = extract_tool_metadata(response) if not stream else {}
+        latency_seconds = round(time.perf_counter() - started_at, 3)
+        return AgentResult(
+            model=model.id,
+            output_text=output,
+            latency_seconds=latency_seconds,
+            response_id=response_id,
+            case_id=case_id,
+            eval_name=profile.key,
+            tools_used=tool_metadata.get("tools_used", []),
+            tool_output_items=tool_metadata.get("tool_output_items", []),
+        )
+    except Exception as exc:
+        latency_seconds = round(time.perf_counter() - started_at, 3)
+        LOGGER.warning(
+            "Perplexity item %s failed for %s; captured in report: %s",
+            case_id,
+            model.id,
+            summarize_exception(exc),
+        )
+        return AgentResult(
+            model=model.id,
+            output_text="",
+            latency_seconds=latency_seconds,
+            response_id=None,
+            case_id=case_id,
+            eval_name=profile.key,
+            error=str(exc),
+            error_type=type(exc).__name__,
+        )
 
 
 def result_to_jsonable(value: Any) -> Any:
@@ -345,6 +592,29 @@ def write_report(
     return report_path
 
 
+def build_langfuse_runner(*, require_langfuse: bool) -> LangfuseLike:
+    """Return a Langfuse client or local-only runner when auth is unavailable."""
+    from langfuse import Langfuse
+
+    langfuse = Langfuse()
+    try:
+        if langfuse.auth_check():
+            return langfuse
+    except Exception as exc:
+        if require_langfuse:
+            raise RuntimeError(f"Langfuse authentication failed: {exc}") from exc
+        LOGGER.warning(
+            "Langfuse authentication failed; using local-only reports: %s",
+            summarize_exception(exc),
+        )
+        try:
+            langfuse.flush()
+        except Exception:
+            LOGGER.debug("Ignoring Langfuse flush failure after auth check.", exc_info=True)
+
+    return LocalExperimentRunner()
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     """Build the eval runner CLI parser."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -358,7 +628,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--sync-dataset", action="store_true")
     parser.add_argument("--use-langfuse-dataset", action="store_true")
     parser.add_argument("--stream", action="store_true")
-    parser.add_argument("--preset", default="fast-search")
+    parser.add_argument("--preset", default=None)
+    parser.add_argument("--require-langfuse", action="store_true")
     parser.add_argument("--verbose", action="store_true")
     return parser
 
@@ -403,8 +674,12 @@ def run_eval(
     else:
         data = [case_to_experiment_item(case) for case in local_cases]
 
-    item_evaluators = get_item_evaluators(profile.evaluator_set)
-    run_evaluators = get_run_evaluators(profile.evaluator_set)
+    item_evaluators = [
+        wrap_langfuse_evaluator(item) for item in get_item_evaluators(profile.evaluator_set)
+    ]
+    run_evaluators = [
+        wrap_langfuse_evaluator(item) for item in get_run_evaluators(profile.evaluator_set)
+    ]
 
     LOGGER.info("Running %s cases across %s models for %s.", len(data), len(models), profile.key)
     for model in models:
@@ -444,7 +719,10 @@ def run_eval(
             LOGGER.info("Langfuse run: %s", dataset_run_url)
 
     langfuse.flush()
-    LOGGER.info("All experiments finished and Langfuse events flushed.")
+    if isinstance(langfuse, LocalExperimentRunner):
+        LOGGER.info("All experiments finished in local-only mode.")
+    else:
+        LOGGER.info("All experiments finished and Langfuse events flushed.")
 
 
 def main() -> None:
@@ -453,13 +731,12 @@ def main() -> None:
     configure_logging(args.verbose)
     load_environment()
 
-    from langfuse import Langfuse
     from perplexity import Perplexity
 
     profile = resolve_profile(args.eval)
     api_key = require_env("PLEX_SANDBOX")
     run_eval(
-        langfuse=Langfuse(),
+        langfuse=build_langfuse_runner(require_langfuse=args.require_langfuse),
         client=Perplexity(api_key=api_key),
         profile=profile,
         cases_path=args.cases or profile.cases_path,

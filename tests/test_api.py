@@ -5,6 +5,7 @@ from r_broker.api.main import app
 
 def test_health_returns_ok(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("PERPLEXITY_API_KEY", "")
 
     with TestClient(app) as client:
         response = client.get("/health")
@@ -16,6 +17,7 @@ def test_health_returns_ok(tmp_path, monkeypatch) -> None:
 def test_research_endpoint_requires_bearer_token(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("BROKER_API_KEY", "test-key")
+    monkeypatch.setenv("PERPLEXITY_API_KEY", "")
 
     with TestClient(app) as client:
         response = client.post(
@@ -29,6 +31,7 @@ def test_research_endpoint_requires_bearer_token(tmp_path, monkeypatch) -> None:
 def test_create_and_fetch_research_job(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("BROKER_API_KEY", "test-key")
+    monkeypatch.setenv("PERPLEXITY_API_KEY", "")
     headers = {"Authorization": "Bearer test-key"}
 
     with TestClient(app) as client:
