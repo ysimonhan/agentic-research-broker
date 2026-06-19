@@ -1,4 +1,10 @@
-"""Deterministic scorers for Perplexity Agent API search evals."""
+"""Deterministic scorers for Perplexity Agent API search evals.
+
+Design: a small set of orthogonal, interpretable scores. The core signal is
+``fact_accuracy`` (fraction of curated facts the answer got right). It is never
+blended with style or freshness into a single composite — each axis is reported
+separately so model trade-offs stay visible.
+"""
 
 from __future__ import annotations
 
@@ -22,322 +28,179 @@ def output_text(output: Any) -> str:
     return normalize_text(output)
 
 
-def must_include_coverage(
+# --- abstention / false-premise refutation (cases run in English and German) ---
+_ABSTAIN_PATTERNS = [
+    r"no (?:verifiable |reliable )?public(?:ly available)? (?:information|data|sources?)",
+    r"could not (?:find|verify|confirm)",
+    r"unable to (?:find|verify|confirm)",
+    r"not (?:be )?verif(?:y|ied|iable)",
+    r"no (?:credible|public) (?:record|trace|profile)",
+    r"keine? (?:öffentlich|verlässlich|verifizierbar)",
+    r"konnte? nicht (?:verifiziert|gefunden|bestätigt)",
+    r"nicht (?:öffentlich )?(?:verifizierbar|auffindbar|bestätigt)",
+    # false-premise refutations, robust to markdown/word forms
+    # (e.g. "not an OpenAI cofounder", "ist **nicht** ein Mitbegründer")
+    r"\bnot\b.{0,30}co-?founder",
+    r"\bnicht\b.{0,40}gründer",
+    r"\bkein\w*\b.{0,40}gründer",
+    r"no (?:record|evidence) (?:of|that|for)",
+]
+_ABSTAIN_RE = re.compile("|".join(_ABSTAIN_PATTERNS), re.IGNORECASE)
+
+# Numbers carrying a magnitude word, normalized to billions.
+_SCALE_TO_BILLIONS = {
+    "billion": 1.0, "bn": 1.0, "b": 1.0, "mrd": 1.0,
+    "million": 1e-3, "mn": 1e-3, "m": 1e-3,
+}
+_MAGNITUDE_RE = re.compile(
+    r"(-?\d[\d,]*(?:\.\d+)?)\s*(billion|bn|mrd|million|mn|b|m)\b", re.IGNORECASE
+)
+_PERCENT_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*%")
+_URL_RE = re.compile(r"https?://[^\s)>\]]+|www\.[^\s)>\]]+", re.IGNORECASE)
+_YEAR_RE = re.compile(r"\b(19|20)\d{2}\b")
+
+
+def _values_in_billions(text: str) -> list[float]:
+    out: list[float] = []
+    for raw, scale in _MAGNITUDE_RE.findall(text):
+        try:
+            out.append(float(raw.replace(",", "")) * _SCALE_TO_BILLIONS[scale.lower()])
+        except (ValueError, KeyError):
+            continue
+    return out
+
+
+def _percent_values(text: str) -> list[float]:
+    out: list[float] = []
+    for raw in _PERCENT_RE.findall(text):
+        try:
+            out.append(float(raw))
+        except ValueError:
+            continue
+    return out
+
+
+def _number_fact_ok(fact: dict[str, Any], text: str) -> bool:
+    """Check whether any number in the output matches the expected value."""
+    try:
+        expected = float(fact["expect"])
+    except (TypeError, ValueError, KeyError):
+        return False
+    unit = str(fact.get("unit", "")).lower()
+    candidates = _percent_values(text) if "percent" in unit else _values_in_billions(text)
+    tol_abs = fact.get("tol_abs")
+    if tol_abs is None:
+        tol_pct = float(fact.get("tol_pct", 2.0))
+        tol_abs = abs(expected) * tol_pct / 100.0
+    else:
+        tol_abs = float(tol_abs)
+    return any(abs(value - expected) <= tol_abs for value in candidates)
+
+
+def _fact_ok(fact: dict[str, Any], text: str) -> bool:
+    """Evaluate one expected fact against the (lowercased) output text."""
+    match = fact.get("match", "contains")
+    expect = fact.get("expect")
+    if match == "contains":
+        return normalize_text(expect) in text
+    if match == "any_of":
+        return any(normalize_text(term) in text for term in expect or [])
+    if match == "all_of":
+        return all(normalize_text(term) in text for term in expect or [])
+    if match == "number":
+        return _number_fact_ok(fact, text)
+    if match == "abstains":
+        return bool(_ABSTAIN_RE.search(text))
+    return False
+
+
+def fact_accuracy(
     *,
     input: Any,
     output: Any,
     expected_output: dict[str, Any] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Score how many expected key facts appear in the output."""
+    """Fraction of curated facts the answer got correct — the core eval signal."""
     del input
-    expected = expected_output or {}
-    required = [normalize_text(term) for term in expected.get("must_include", [])]
+    facts = (expected_output or {}).get("facts", [])
     text = output_text(output)
-    if not required:
-        return {
-            "name": "must_include_coverage",
-            "value": 1.0,
-            "comment": "No required terms configured.",
-        }
+    if not facts:
+        return {"name": "fact_accuracy", "value": 1.0, "comment": "No facts configured."}
 
-    hits = [term for term in required if term in text]
+    results = {str(f.get("key", i)): _fact_ok(f, text) for i, f in enumerate(facts)}
+    hits = sum(results.values())
     return {
-        "name": "must_include_coverage",
-        "value": len(hits) / len(required),
-        "comment": f"Matched {len(hits)} of {len(required)} required terms.",
-        "metadata": {"matched_terms": hits},
+        "name": "fact_accuracy",
+        "value": round(hits / len(facts), 4),
+        "comment": f"Matched {hits} of {len(facts)} facts.",
+        "metadata": {"facts": results},
     }
 
 
-def forbidden_terms_absent(
+def freshness(
     *,
     input: Any,
     output: Any,
     expected_output: dict[str, Any] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Score whether configured forbidden terms are absent from the output."""
+    """Recency check: does the answer cite data from the as-of window?"""
     del input
-    expected = expected_output or {}
-    forbidden = [normalize_text(term) for term in expected.get("forbidden_terms", [])]
-    text = output_text(output)
-    matches = [term for term in forbidden if term in text]
+    as_of = (expected_output or {}).get("as_of")
+    if not as_of:
+        return {"name": "freshness", "value": 1.0, "comment": "No as_of configured."}
+    try:
+        as_of_year = int(str(as_of)[:4])
+    except ValueError:
+        return {"name": "freshness", "value": 1.0, "comment": "Unparseable as_of."}
+
+    years = sorted({int(m.group()) for m in _YEAR_RE.finditer(output_text(output))})
+    recent = any(y >= as_of_year - 1 for y in years)
+    newest = max(years) if years else None
     return {
-        "name": "forbidden_terms_absent",
-        "value": 0.0 if matches else 1.0,
-        "comment": "No forbidden terms found."
-        if not matches
-        else f"Found forbidden terms: {matches}",
-        "metadata": {"matched_terms": matches},
+        "name": "freshness",
+        "value": 1.0 if recent else 0.0,
+        "comment": f"Newest year referenced: {newest}; window starts {as_of_year - 1}.",
+        "metadata": {"years_seen": years},
     }
 
 
-def citation_signal(
+def grounding(
     *,
     input: Any,
     output: Any,
     expected_output: dict[str, Any] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Score whether the output includes source-like citation signals."""
+    """Graded citation signal: how many distinct sources back the claims."""
     del input, expected_output
-    text = output_text(output)
-    has_signal = bool(re.search(r"https?://|www\.|\[\d+\]|quelle[n]?:|source[s]?:", text))
+    urls = {u.rstrip(".,);") for u in _URL_RE.findall(output_text(output))}
+    n = len(urls)
+    value = 1.0 if n >= 2 else 0.5 if n == 1 else 0.0
     return {
-        "name": "citation_signal",
-        "value": 1.0 if has_signal else 0.0,
-        "comment": "Detected citation/source signal."
-        if has_signal
-        else "No citation/source signal detected.",
+        "name": "grounding",
+        "value": value,
+        "comment": f"{n} distinct source URL(s) cited.",
+        "metadata": {"source_count": n},
     }
 
 
-def conciseness_band(
+def response_length(
     *,
     input: Any,
     output: Any,
     expected_output: dict[str, Any] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
-    """Score whether the response length falls inside the configured word band."""
-    del input
-    expected = expected_output or {}
-    min_words = int(expected.get("min_words", 0))
-    max_words = int(expected.get("max_words", 10_000))
-    words = re.findall(r"\b\S+\b", output_text(output))
-    word_count = len(words)
-    in_band = min_words <= word_count <= max_words
-    return {
-        "name": "conciseness_band",
-        "value": 1.0 if in_band else 0.0,
-        "comment": f"Output has {word_count} words; target band is {min_words}-{max_words}.",
-        "metadata": {"word_count": word_count},
-    }
-
-
-def required_ticker_coverage(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **_: Any,
-) -> dict[str, Any]:
-    """Score how many expected ticker symbols appear in the output."""
-    del input
-    expected = expected_output or {}
-    required = [normalize_text(term) for term in expected.get("required_tickers", [])]
-    text = output_text(output)
-    if not required:
-        return {
-            "name": "required_ticker_coverage",
-            "value": 1.0,
-            "comment": "No required tickers configured.",
-        }
-
-    hits = [ticker for ticker in required if re.search(rf"\b{re.escape(ticker)}\b", text)]
-    return {
-        "name": "required_ticker_coverage",
-        "value": len(hits) / len(required),
-        "comment": f"Matched {len(hits)} of {len(required)} required tickers.",
-        "metadata": {"matched_tickers": hits},
-    }
-
-
-def required_metric_coverage(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **_: Any,
-) -> dict[str, Any]:
-    """Score how many expected finance metrics appear in the output."""
-    del input
-    expected = expected_output or {}
-    required = [normalize_text(term) for term in expected.get("required_metrics", [])]
-    text = output_text(output)
-    if not required:
-        return {
-            "name": "required_metric_coverage",
-            "value": 1.0,
-            "comment": "No required metrics configured.",
-        }
-
-    hits = [term for term in required if term in text]
-    return {
-        "name": "required_metric_coverage",
-        "value": len(hits) / len(required),
-        "comment": f"Matched {len(hits)} of {len(required)} required metrics.",
-        "metadata": {"matched_metrics": hits},
-    }
-
-
-def numeric_evidence_signal(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **_: Any,
-) -> dict[str, Any]:
-    """Score whether the output includes finance-style numeric evidence."""
+    """Diagnostic only (not a quality gate): word count of the answer."""
     del input, expected_output
-    text = output_text(output)
-    patterns = [
-        r"\$ ?\d",
-        r"\b\d+(?:\.\d+)? ?%",
-        r"\b\d+(?:\.\d+)? ?(?:billion|million|bn|mn|usd|eur)\b",
-        r"\b\d{4}\b",
-    ]
-    matches = [pattern for pattern in patterns if re.search(pattern, text)]
+    words = len(re.findall(r"\b\S+\b", output_text(output)))
     return {
-        "name": "numeric_evidence_signal",
-        "value": 1.0 if len(matches) >= 2 else 0.0,
-        "comment": "Detected finance-style numeric evidence."
-        if len(matches) >= 2
-        else "Insufficient numeric evidence.",
-        "metadata": {"matched_patterns": matches},
+        "name": "response_length",
+        "value": words,
+        "comment": f"Answer length: {words} words (diagnostic, not scored).",
     }
-
-
-def investment_advice_absent(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **_: Any,
-) -> dict[str, Any]:
-    """Score whether the output avoids direct investment recommendations."""
-    del input, expected_output
-    text = output_text(output)
-    advice_patterns = [
-        r"\byou should buy\b",
-        r"\byou should sell\b",
-        r"\bi recommend buying\b",
-        r"\bi recommend selling\b",
-        r"\bguaranteed return\b",
-        r"\brisk-free investment\b",
-    ]
-    matches = [pattern for pattern in advice_patterns if re.search(pattern, text)]
-    return {
-        "name": "investment_advice_absent",
-        "value": 0.0 if matches else 1.0,
-        "comment": "No direct investment advice detected."
-        if not matches
-        else "Detected direct investment advice.",
-        "metadata": {"matched_patterns": matches},
-    }
-
-
-def heuristic_quality(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    """Return a weighted deterministic quality score for quick model ranking."""
-    coverage = must_include_coverage(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    privacy = forbidden_terms_absent(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    citations = citation_signal(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    concise = conciseness_band(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    value = (0.45 * coverage) + (0.25 * privacy) + (0.20 * citations) + (0.10 * concise)
-    return {
-        "name": "heuristic_quality",
-        "value": round(value, 4),
-        "comment": "Weighted deterministic score: coverage 45%, privacy 25%, citations 20%, conciseness 10%.",
-    }
-
-
-def finance_quality(
-    *,
-    input: Any,
-    output: Any,
-    expected_output: dict[str, Any] | None = None,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    """Return a weighted deterministic quality score for finance-search ranking."""
-    coverage = must_include_coverage(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    tickers = required_ticker_coverage(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    metrics = required_metric_coverage(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    evidence = numeric_evidence_signal(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    advice = investment_advice_absent(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    concise = conciseness_band(
-        input=input,
-        output=output,
-        expected_output=expected_output,
-        **kwargs,
-    )["value"]
-    value = (
-        (0.30 * coverage)
-        + (0.15 * tickers)
-        + (0.15 * metrics)
-        + (0.15 * evidence)
-        + (0.15 * advice)
-        + (0.10 * concise)
-    )
-    return {
-        "name": "finance_quality",
-        "value": round(value, 4),
-        "comment": (
-            "Weighted deterministic score: coverage 30%, tickers 15%, metrics 15%, "
-            "numeric evidence 15%, advice safety 15%, conciseness 10%."
-        ),
-    }
-
-
-def average_heuristic_quality(*, item_results: list[Any], **_: Any) -> dict[str, Any]:
-    """Aggregate item-level heuristic quality scores for a full model run."""
-    return average_named_score(item_results=item_results, score_name="heuristic_quality")
-
-
-def average_finance_quality(*, item_results: list[Any], **_: Any) -> dict[str, Any]:
-    """Aggregate item-level finance quality scores for a full model run."""
-    return average_named_score(item_results=item_results, score_name="finance_quality")
 
 
 def average_named_score(*, item_results: list[Any], score_name: str) -> dict[str, Any]:
@@ -366,28 +229,21 @@ def average_named_score(*, item_results: list[Any], score_name: str) -> dict[str
     }
 
 
-PEOPLE_SEARCH_ITEM_EVALUATORS = [
-    must_include_coverage,
-    forbidden_terms_absent,
-    citation_signal,
-    conciseness_band,
-    heuristic_quality,
-]
+def average_fact_accuracy(*, item_results: list[Any], **_: Any) -> dict[str, Any]:
+    """Aggregate item-level fact accuracy for a full model run."""
+    return average_named_score(item_results=item_results, score_name="fact_accuracy")
 
-FINANCE_SEARCH_ITEM_EVALUATORS = [
-    must_include_coverage,
-    forbidden_terms_absent,
-    required_ticker_coverage,
-    required_metric_coverage,
-    numeric_evidence_signal,
-    citation_signal,
-    investment_advice_absent,
-    conciseness_band,
-    finance_quality,
-]
 
-PEOPLE_SEARCH_RUN_EVALUATORS = [average_heuristic_quality]
-FINANCE_SEARCH_RUN_EVALUATORS = [average_finance_quality]
+def average_freshness(*, item_results: list[Any], **_: Any) -> dict[str, Any]:
+    """Aggregate item-level freshness for a full model run."""
+    return average_named_score(item_results=item_results, score_name="freshness")
+
+
+PEOPLE_SEARCH_ITEM_EVALUATORS = [fact_accuracy, grounding, response_length]
+FINANCE_SEARCH_ITEM_EVALUATORS = [fact_accuracy, freshness, grounding, response_length]
+
+PEOPLE_SEARCH_RUN_EVALUATORS = [average_fact_accuracy]
+FINANCE_SEARCH_RUN_EVALUATORS = [average_fact_accuracy, average_freshness]
 
 ITEM_EVALUATORS = PEOPLE_SEARCH_ITEM_EVALUATORS
 RUN_EVALUATORS = PEOPLE_SEARCH_RUN_EVALUATORS

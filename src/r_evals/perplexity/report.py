@@ -36,10 +36,13 @@ def find_scores(payload: Any, score_name: str) -> list[float]:
 
 
 def default_score_name(payload: dict[str, Any]) -> str:
-    """Return the default aggregate score name for a report payload."""
-    if payload.get("eval") == "finance-search":
-        return "finance_quality"
-    return "heuristic_quality"
+    """Return the default aggregate score name for a report payload.
+
+    Both domains now rank on fact accuracy; other axes (freshness, grounding)
+    are reported separately and selectable via ``--score``.
+    """
+    del payload
+    return "fact_accuracy"
 
 
 def summarize_report(path: Path, score_name: str | None) -> dict[str, Any]:
