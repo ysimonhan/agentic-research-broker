@@ -1,0 +1,32 @@
+{
+  "name": "Perplexity Search Pro",
+  "description": "Run a Perplexity agent search (fast or pro) and return the answer with cited sources.",
+  "code": "const apiKey = data.auth.apiKey;\nconst content = data.input.content;\nconst preset = data.input.presetSelection;\nconst includeSnippets = data.input.includeSnippets;\n\nif (!content || content.trim() === \"\") {\n  throw new Error(\"No content provided.\");\n}\n\nif (!preset || preset.trim() === \"\") {\n  throw new Error(\"No preset selected.\");\n}\n\nconst overwritePresetModel = {\n  \"fast-search\": \"nvidia/nemotron-3-super-120b-a12b\",\n  \"pro-search\": \"openai/gpt-5.5\",\n};\n\nconst model = overwritePresetModel[preset];\nif (!model) {\n  throw new Error(`Unknown preset: ${preset}. Use fast-search or pro-search.`);\n}\n\nconst response = await ld.request({\n  method: \"POST\",\n  url: \"https://api.perplexity.ai/v1/agent\",\n  headers: {\n    \"Authorization\": `Bearer ${apiKey}`,\n    \"Content-Type\": \"application/json\",\n    \"Accept\": \"application/json\"\n  },\n  body: {\n    preset: preset,\n    model: model,\n    input: content.trim()\n  }\n});\n\nif (response.status !== 200) {\n  // Safely extract error details without causing undefined\n  const errorBody = response.json || response.text || \"No body returned\";\n  throw new Error(\n    `Perplexity request failed. Status: ${response.status} — ${JSON.stringify(errorBody)}`\n  );\n}\n\nconst result = response.json;\n\nlet answerText = \"\";\nconst webSources = [];\nconst pageSources = [];\nlet pageIndex = 1;\n\nfor (const item of result.output || []) {\n  if (item.type === \"search_results\" && item.results) {\n    for (const sr of item.results) {\n      webSources.push({\n        ref: `web:${sr.id}`,\n        title: sr.title,\n        url: sr.url,\n        snippet: sr.snippet || \"\"\n      });\n    }\n  }\n\n  if (item.type === \"fetch_url_results\" && item.contents) {\n    for (const fc of item.contents) {\n      pageSources.push({\n        ref: `page:${pageIndex}`,\n        title: fc.title,\n        url: fc.url,\n        snippet: fc.snippet || \"\"\n      });\n      pageIndex++;\n    }\n  }\n\n  if (item.type === \"message\" && item.content) {\n    for (const part of item.content) {\n      if (part.type === \"output_text\" && part.text) {\n        answerText += part.text;\n      }\n    }\n  }\n}\n\nif (!answerText) {\n  throw new Error(\"No answer text returned from Perplexity.\");\n}\n\nconst showSnippets = includeSnippets === true || includeSnippets === \"true\";\n\nconst allSources = [...webSources, ...pageSources];\n\nconst sourcesFormatted = allSources.map(s => {\n  const entry = {\n    ref: s.ref,\n    title: s.title,\n    url: s.url\n  };\n  if (showSnippets && s.snippet) {\n    entry.snippet = s.snippet;\n  }\n  return entry;\n});\n\nreturn {\n  answer: answerText,\n  sources: sourcesFormatted,\n  model: result.model || model,\n  tokens: result.usage?.total_tokens || null,\n  cost: result.usage?.cost?.total_cost != null\n    ? `$${result.usage.cost.total_cost.toFixed(4)}`\n    : null\n};\n",
+  "inputFields": [
+    {
+      "key": "content",
+      "label": "Content",
+      "type": "MULTI_LINE_TEXT",
+      "description": "Search question or task.",
+      "required": true
+    },
+    {
+      "key": "presetSelection",
+      "label": "Preset",
+      "type": "SELECT",
+      "description": "Search preset.",
+      "required": true,
+      "options": [
+        "fast-search",
+        "pro-search"
+      ]
+    },
+    {
+      "key": "includeSnippets",
+      "label": "Include Snippets",
+      "type": "BOOLEAN",
+      "description": "Include source snippets in the returned sources.",
+      "required": false
+    }
+  ]
+}
