@@ -16,6 +16,6 @@ build/
 
 # Confidential/local eval datasets. Public fixtures should use *_search_seed.jsonl.
 evals/perplexity/datasets/*_v1*.jsonl
-evals/perplexity/datasets/*_ds_*.jsonl
-evals/perplexity/datasets/*_ds_*
+evals/perplexity/datasets/*_ds_long*.jsonl
 evals/perplexity/datasets/local/
+evals/perplexity/reports/
