@@ -66,7 +66,7 @@ and writes JSON reports under `evals/perplexity/reports`.
 | `--sync-dataset` | No | Off | Create/sync local JSONL cases into the configured Langfuse dataset. |
 | `--use-langfuse-dataset` | No | Off | Read cases from Langfuse instead of local JSONL. |
 | `--stream` | No | Off | Use streaming Agent API responses and collect output text from stream deltas. |
-| `--preset` | No | `fast-search` | Perplexity preset passed to the Agent API. Use an empty value only if you intentionally want no preset. |
+| `--preset` | No | None | Optional Perplexity preset passed to the Agent API. By default, evals use only the explicit tools configured in the selected profile. |
 | `--verbose` | No | Off | Enable debug logging. |
 
 ## `plex-eval-report`

@@ -8,8 +8,8 @@
       "max_output_tokens": 3500
     },
     {
-      "id": "nvidia/nemotron-3-super-120b-a12b",
-      "label": "nvidia-nemotron-3",
+      "id": "xai/grok-4.3",
+      "label": "grok-4.3",
       "reasoning_effort": "high",
       "max_steps": 3,
       "max_output_tokens": 3500
