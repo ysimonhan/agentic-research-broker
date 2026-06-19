@@ -1,0 +1,14 @@
+{
+  "name": "Get Research Result",
+  "description": "Poll a previously submitted research job.",
+  "code": "const apiKey = data.auth.apiKey;\nconst jobId = data.input.jobId;\n\nif (!jobId || jobId.trim() === \"\") {\n  throw new Error(\"No job ID provided.\");\n}\n\nconst response = await ld.request({\n  method: \"GET\",\n  url: \"BROKER_URL_VALUE/research/\" + jobId.trim(),\n  headers: {\n    \"Authorization\": \"Bearer \" + apiKey,\n  },\n});\n\nif (response.status !== 200) {\n  const errorBody = response.json || response.text || \"No body returned\";\n  throw new Error(\"Broker error. Status: \" + response.status + \" - \" + JSON.stringify(errorBody));\n}\n\nreturn response.json;\n",
+  "inputFields": [
+    {
+      "key": "jobId",
+      "label": "Job ID",
+      "type": "TEXT",
+      "description": "The job ID returned by Start Deep Research.",
+      "required": true
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "Start Deep Research",
+  "description": "Submit a long-running research job and return a job ID.",
+  "code": "const apiKey = data.auth.apiKey;\nconst content = data.input.content;\nconst preset = data.input.presetSelection || \"deep-research\";\nconst model = data.input.modelSelection;\n\nif (!content || content.trim() === \"\") {\n  throw new Error(\"No research prompt provided.\");\n}\n\nconst response = await ld.request({\n  method: \"POST\",\n  url: \"BROKER_URL_VALUE/research\",\n  headers: {\n    \"Authorization\": \"Bearer \" + apiKey,\n    \"Content-Type\": \"application/json\",\n  },\n  body: {\n    prompt: content.trim(),\n    preset: preset,\n    model: model && model.trim() !== \"\" ? model.trim() : null,\n  },\n});\n\nif (response.status !== 200) {\n  const errorBody = response.json || response.text || \"No body returned\";\n  throw new Error(\"Broker error. Status: \" + response.status + \" - \" + JSON.stringify(errorBody));\n}\n\nreturn response.json;\n",
+  "inputFields": [
+    {
+      "key": "content",
+      "label": "Content",
+      "type": "MULTI_LINE_TEXT",
+      "description": "Research question or task.",
+      "required": true
+    },
+    {
+      "key": "presetSelection",
+      "label": "Preset",
+      "type": "SELECT",
+      "description": "Research preset.",
+      "required": true,
+      "options": [
+        "deep-research",
+        "advanced-deep-research"
+      ]
+    },
+    {
+      "key": "modelSelection",
+      "label": "Model Override",
+      "type": "TEXT",
+      "description": "Optional model override.",
+      "required": false
+    }
+  ]
+}

@@ -1,12 +1,7 @@
 const apiKey = data.auth.apiKey;
-const brokerUrl = data.input.brokerUrl;
 const content = data.input.content;
 const preset = data.input.presetSelection || "deep-research";
 const model = data.input.modelSelection;
-
-if (!brokerUrl || brokerUrl.trim() === "") {
-  throw new Error("No broker URL configured.");
-}
 
 if (!content || content.trim() === "") {
   throw new Error("No research prompt provided.");
@@ -14,7 +9,7 @@ if (!content || content.trim() === "") {
 
 const response = await ld.request({
   method: "POST",
-  url: brokerUrl.replace(/\/$/, "") + "/research",
+  url: "BROKER_URL_VALUE/research",
   headers: {
     "Authorization": "Bearer " + apiKey,
     "Content-Type": "application/json",
