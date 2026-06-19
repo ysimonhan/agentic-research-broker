@@ -1,18 +1,14 @@
 # Agentic Research Broker
 
-`agentic-research-broker` is a sanitized portfolio case study for enterprise AI research workflows. It combines a Railway-deployable async broker, Langdock custom-action integrations, and a Perplexity eval pipeline for testing provider capabilities before they become user-facing workflows.
+`agentic-research-broker` is a sanitized portfolio case study for enterprise AI research workflows that we connected to our core AI platform (Langdock) to integrate the - in our opinion - superior research capabilities of Perplexity AI. It combines a Railway-deployable async broker, Langdock custom-action integrations, and a Perplexity eval pipeline for testing new provider capabilities before they become user-facing workflows.
 
-The repo contains three cooperating parts:
+This is the public edition of deeper research workflows and agents at undconsorten, heavily relying on the capability of Perplexity and contains the following:
 
-- `r_broker`: async job orchestration in Python for long-running research requests that exceed normal custom-action time budgets
-- `r_integrations`: Langdock custom-action code for starting broker jobs, polling results, and extending action adapters
-- `r_evals`: Perplexity Agent API evals for testing search capabilities before promoting them into broker or Langdock workflows
+- `r_broker`: async job orchestration in Python for long-running deep research requests (Langdock custom actions cannot handle functions that run >200s)
+- `r_integrations`: Langdock custom-action code in JavaScript to interact with broker and for additional action adapters
+- `r_evals`: Perplexity Agent API evals for experiments about potential additions of features and custom actions in Langdock
 
-## Why This Exists
-
-Forward deployed AI work often fails at the workflow boundary: a model call takes longer than a chat action, browser request, or business user can reasonably wait. The engineering problem is not just calling a provider. It is making the workflow observable, retryable, authenticated, and easy to integrate into enterprise tools.
-
-## Architecture
+## Architecture of the deep research orchestrator "r_broker"
 
 ```text
 API client or Langdock action
