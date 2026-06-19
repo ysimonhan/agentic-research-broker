@@ -76,39 +76,46 @@ and writes JSON reports under `evals/perplexity/reports`.
 | Option | Required | Default | Description |
 | --- | --- | --- | --- |
 | `--reports-dir` | No | `evals/perplexity/reports` | Directory to scan recursively for JSON report files. |
-| `--score` | No | Report-aware default | Score name to summarize. Defaults to `finance_quality` for finance reports and `heuristic_quality` otherwise. |
+| `--score` | No | `fact_accuracy` | Score name to summarize. Both domains default to `fact_accuracy`; pass `freshness` or `grounding` to summarize another axis. |
 
 ## Data Contracts
 
-Case files are JSONL. Each line should match the eval case schema:
+Case files are JSONL. Each line should match the eval case schema. The input
+gives only an identity/task anchor — it must not leak the answer the facts check.
 
 ```json
 {
   "id": "people-synthetic-cto-profile",
-  "input": "Research question",
+  "input": "Research question (no answer leakage)",
   "instructions": "Tool and output instructions",
   "language_preference": "en",
   "expected_output": {
-    "must_include": ["required term"],
-    "forbidden_terms": ["private phone number"],
-    "min_words": 50,
-    "max_words": 400
+    "facts": [
+      {"key": "current_role", "match": "any_of", "expect": ["CTO", "Chief Technology Officer"]},
+      {"key": "company", "match": "contains", "expect": "Contoso"}
+    ]
   },
   "metadata": {
-    "dataset_version": "seed_synthetic",
     "task_type": "person_background"
   }
 }
 ```
 
-Finance eval cases may also include:
+Each fact is scored by `match` type, and `fact_accuracy` reports the fraction
+matched:
 
-```json
-{
-  "required_tickers": ["CCS"],
-  "required_metrics": ["revenue", "year-over-year"]
-}
-```
+| `match`     | Passes when |
+| ---         | --- |
+| `contains`  | `expect` (a string) is a substring of the answer |
+| `any_of`    | any string in `expect` (a list) appears |
+| `all_of`    | every string in `expect` (a list) appears |
+| `number`    | a value in the answer is within tolerance of `expect` (numeric); set `unit` (`usd_billion`, `eur_billion`, `percent`) and `tol_pct` or `tol_abs` |
+| `abstains`  | the answer declines to fabricate or refutes a false premise |
+
+Finance cases add `"as_of": "YYYY-MM-DD"` to `expected_output` for the
+`freshness` check, and `"asset_class": "public" | "private"` in metadata.
+Numeric ground truth lives in `datasets/ground_truth.json` (regenerate public
+equities with `datasets/_fetch_ground_truth.py` against SEC EDGAR).
 
 Model config files are JSON:
 

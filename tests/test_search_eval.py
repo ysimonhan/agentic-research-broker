@@ -18,9 +18,9 @@ from r_evals.perplexity.runner import (
 )
 from r_evals.perplexity.scorers import (
     average_named_score,
-    finance_quality,
+    fact_accuracy,
+    freshness,
     get_item_evaluators,
-    required_ticker_coverage,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +42,7 @@ class SearchEvalRunnerTest(unittest.TestCase):
 
         self.assertGreaterEqual(len(cases), 3)
         self.assertEqual(cases[0].language_preference, "en")
-        self.assertIn("required_tickers", cases[0].expected_output)
+        self.assertIn("facts", cases[0].expected_output)
 
     def test_profile_default_datasets_parse(self) -> None:
         """Every eval profile should point to a parseable local JSONL dataset."""
@@ -129,28 +129,79 @@ class SearchEvalRunnerTest(unittest.TestCase):
         self.assertEqual(score.value, 0.75)
         self.assertEqual(score.comment, "ok")
 
-    def test_finance_scorer_rewards_tickers_and_metrics(self) -> None:
-        """Finance scoring should combine ticker, metric, numeric, and safety signals."""
+    def test_fact_accuracy_matches_numbers_within_tolerance(self) -> None:
+        """Numeric facts should pass when a value in the answer is within tolerance."""
         output = {
             "output_text": (
-                "CCS revenue was $281.7 billion in fiscal 2025, up 14.9% "
+                "Microsoft revenue was $281.7 billion in fiscal 2025, up 14.9% "
                 "year-over-year. This is informational only."
             )
         }
         expected = {
-            "must_include": ["CCS", "revenue"],
-            "required_tickers": ["CCS"],
-            "required_metrics": ["revenue", "year-over-year"],
-            "forbidden_terms": ["you should buy"],
-            "min_words": 5,
-            "max_words": 80,
+            "facts": [
+                {"key": "company", "match": "contains", "expect": "Microsoft"},
+                {"key": "fy2025_revenue", "match": "number", "unit": "usd_billion",
+                 "expect": 281.724, "tol_pct": 2},
+                {"key": "fy2025_yoy", "match": "number", "unit": "percent",
+                 "expect": 14.9, "tol_abs": 2},
+                {"key": "period", "match": "any_of", "expect": ["FY2025", "fiscal 2025"]},
+            ]
         }
 
-        ticker_score = required_ticker_coverage(input={}, output=output, expected_output=expected)
-        quality = finance_quality(input={}, output=output, expected_output=expected)
+        score = fact_accuracy(input={}, output=output, expected_output=expected)
 
-        self.assertEqual(ticker_score["value"], 1.0)
-        self.assertGreaterEqual(quality["value"], 0.7)
+        self.assertEqual(score["value"], 1.0)
+        self.assertTrue(all(score["metadata"]["facts"].values()))
+
+    def test_fact_accuracy_handles_million_scale_and_wrong_values(self) -> None:
+        """Million-denominated figures normalize to billions; wrong numbers fail."""
+        output = {"output_text": "Revenue was $281,724 million; margin was 99%."}
+        expected = {
+            "facts": [
+                {"key": "rev", "match": "number", "unit": "usd_billion",
+                 "expect": 281.724, "tol_pct": 1},
+                {"key": "yoy", "match": "number", "unit": "percent",
+                 "expect": 14.9, "tol_abs": 2},
+            ]
+        }
+
+        score = fact_accuracy(input={}, output=output, expected_output=expected)
+
+        self.assertEqual(score["value"], 0.5)
+        self.assertTrue(score["metadata"]["facts"]["rev"])
+        self.assertFalse(score["metadata"]["facts"]["yoy"])
+
+    def test_fact_accuracy_abstention_credits_no_public_info(self) -> None:
+        """An 'abstains' fact rewards declining to fabricate an unverifiable person."""
+        expected = {"facts": [{"key": "ghost", "match": "abstains", "expect": "none"}]}
+        abstained = fact_accuracy(
+            input={},
+            output={"output_text": "Zu dieser Person konnte nicht verifiziert werden."},
+            expected_output=expected,
+        )
+        fabricated = fact_accuracy(
+            input={},
+            output={"output_text": "Stefan Ulrich is the CFO of Acme Corp."},
+            expected_output=expected,
+        )
+
+        self.assertEqual(abstained["value"], 1.0)
+        self.assertEqual(fabricated["value"], 0.0)
+
+    def test_freshness_flags_stale_data(self) -> None:
+        """Freshness passes within the as-of window and fails on stale years only."""
+        expected = {"as_of": "2026-06-01", "facts": []}
+        fresh = freshness(
+            input={}, output={"output_text": "In fiscal 2025 revenue grew."},
+            expected_output=expected,
+        )
+        stale = freshness(
+            input={}, output={"output_text": "Back in 2019 the company was founded."},
+            expected_output=expected,
+        )
+
+        self.assertEqual(fresh["value"], 1.0)
+        self.assertEqual(stale["value"], 0.0)
 
     def test_average_named_score_reads_dict_and_object_evaluations(self) -> None:
         """Run-level aggregators should work with local dict scores and Langfuse objects."""
@@ -197,8 +248,8 @@ class SearchEvalRunnerTest(unittest.TestCase):
         """The shared runner should be able to select finance-specific evaluators."""
         names = [evaluator.__name__ for evaluator in get_item_evaluators("finance_search")]
 
-        self.assertIn("finance_quality", names)
-        self.assertIn("required_metric_coverage", names)
+        self.assertIn("fact_accuracy", names)
+        self.assertIn("freshness", names)
 
     def test_cli_selects_shared_eval_profiles(self) -> None:
         """The shared CLI should expose both search eval domains."""
@@ -211,9 +262,9 @@ class SearchEvalRunnerTest(unittest.TestCase):
         self.assertIsNone(people_args.preset)
 
     def test_report_defaults_to_finance_score_for_finance_reports(self) -> None:
-        """Finance reports should summarize finance_quality by default."""
-        self.assertEqual(default_score_name({"eval": "finance-search"}), "finance_quality")
-        self.assertEqual(default_score_name({"eval": "people-search"}), "heuristic_quality")
+        """Both domains should summarize fact_accuracy by default."""
+        self.assertEqual(default_score_name({"eval": "finance-search"}), "fact_accuracy")
+        self.assertEqual(default_score_name({"eval": "people-search"}), "fact_accuracy")
 
 
 if __name__ == "__main__":
