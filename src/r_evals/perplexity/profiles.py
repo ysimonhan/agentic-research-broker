@@ -28,18 +28,14 @@ EVAL_PROFILES: dict[str, EvalProfile] = {
     "people-search": EvalProfile(
         key="people-search",
         dataset_name="plex-people-search-v1",
-        cases_path=Path("evals/perplexity/datasets/people_search_seed.jsonl"),
+        cases_path=Path("evals/perplexity/datasets/people_ds_seed.jsonl"),
         models_path=Path("evals/perplexity/configs/people_search_models.json"),
         reports_dir=Path("evals/perplexity/reports/people-search"),
         tools=[
             {"type": "fetch_url"},
+            {"type": "people_search"},
             {
                 "type": "web_search",
-                "max_tokens": 5000,
-                "max_tokens_per_page": 1000,
-            },
-            {
-                "type": "people_search",
                 "max_tokens": 4000,
                 "max_tokens_per_page": 1000,
             },
@@ -53,13 +49,17 @@ EVAL_PROFILES: dict[str, EvalProfile] = {
     "finance-search": EvalProfile(
         key="finance-search",
         dataset_name="plex-finance-search-v1",
-        cases_path=Path("evals/perplexity/datasets/finance_search_seed.jsonl"),
+        cases_path=Path("evals/perplexity/datasets/finance_ds_seed.jsonl"),
         models_path=Path("evals/perplexity/configs/finance_search_models.json"),
         reports_dir=Path("evals/perplexity/reports/finance-search"),
         tools=[
-            {"type": "web_search"},
-            {"type": "finance_search"},
             {"type": "fetch_url"},
+            {"type": "finance_search"},
+            {
+                "type": "web_search",
+                "max_tokens": 3000, # lower than people search since more number's based than people data
+                "max_tokens_per_page": 1000,
+            },
         ],
         evaluator_set="finance_search",
         dataset_description="Perplexity Agent API finance-search eval cases.",
